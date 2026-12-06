@@ -15,6 +15,25 @@ Kook 不是 Cheat Engine 的移植，也不运行 Windows 代码。通过 Wine/P
 - 本项目与 Cheat Engine、Valve/Steam、Omarchy 及其各自关联方没有隶属或背书关系；相关名称与商标归各自所有者所有。
 - 下载、编译或使用本项目，即表示你已阅读、理解并同意上述内容；如果你不同意，请勿使用。
 
+## 快速开始
+
+clone 后直接运行：
+
+```bash
+git clone https://github.com/seedcm/ce-kook-game.git
+# 或：git clone https://gitee.com/seedcm/ce-kook-game.git
+cd ce-kook-game
+./bin/run
+```
+
+`bin/run` 会检查 Arch/Omarchy 上的依赖（缺什么会询问是否用 pacman 安装），编译，安装到 `~/.local`，询问是否为 helper 设置 `CAP_SYS_PTRACE`，然后在后台启动 Kook。首次运行可能需要输入 sudo 密码。
+
+- `./bin/run --no-cap`：跳过权限设置，只读取由 Kook 启动的进程。
+- `./bin/run --no-run`：只构建和安装，不启动窗口。
+- `./bin/run --help`：查看全部选项。
+
+Kook 的日志写在 `~/.local/state/kook/run.log`；下次也可以直接从应用启动器打开。
+
 ## 功能
 
 - **进程选择。** 列出当前用户的所有进程，可筛选；也可以用「启动程序」让 Kook 自己启动游戏。
@@ -51,9 +70,9 @@ scripts/enable-memory-access.sh ~/.local/bin/kook-helper
 
 带内核级反作弊、或主动让自己不可读的游戏无法使用。请勿在线上或游戏规则禁止的场景使用。
 
-## 安装
+## 手动构建与安装
 
-Kook 基于 Qt 6，在 Arch/Omarchy 上：
+不想用脚本时，可以按下面的步骤手动来。Kook 基于 Qt 6，在 Arch/Omarchy 上：
 
 ```bash
 pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-svg

@@ -1,0 +1,153 @@
+#!/bin/bash
+# Build, install and launch Kook in one step.
+#
+# A fresh clone is two commands away: ./bin/run. This checks the Arch packages
+# it needs, builds, installs under ~/.local (or $KOOK_PREFIX), offers the file
+# capability the helper needs, and starts the window in the background.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+prefix="${KOOK_PREFIX:-$HOME/.local}"
+prefix="${prefix%/}"
+no_cap=0
+no_run=0
+
+usage() {
+    cat <<'EOF'
+用法: bin/run [选项]
+
+检查依赖，编译并安装 Kook 到 $KOOK_PREFIX（默认 ~/.local），然后启动。
+
+  --no-cap   跳过设置 kook-helper 的 CAP_SYS_PTRACE
+  --no-run   只构建和安装，不启动窗口
+  --help     显示这段帮助
+
+环境变量:
+  KOOK_PREFIX  安装前缀，默认 ~/.local
+EOF
+}
+
+for arg in "$@"; do
+    case "$arg" in
+    --no-cap) no_cap=1 ;;
+    --no-run) no_run=1 ;;
+    -h | --help) usage; exit 0 ;;
+    *)
+        echo "未知参数: $arg" >&2
+        usage >&2
+        exit 2
+        ;;
+    esac
+done
+
+# --- dependencies ---------------------------------------------------------
+# The packaged app's dependency list is the source of truth; until the package
+# recipe is published, this is the same set in one pacman line.
+missing=()
+command -v cmake >/dev/null 2>&1 || missing+=(cmake)
+command -v c++ >/dev/null 2>&1 || missing+=(base-devel)
+if command -v pacman >/dev/null 2>&1; then
+    for pkg in qt6-base qt6-declarative qt6-svg; do
+        pacman -Qq "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+    done
+    if ((${#missing[@]})); then
+        echo "缺少依赖: ${missing[*]}"
+        echo "需要安装: base-devel cmake qt6-base qt6-declarative qt6-svg"
+        if [[ -t 0 ]]; then
+            read -r -p "用 pacman 安装这些依赖？[Y/n] " reply || reply=n
+        else
+            reply=n
+        fi
+        case "$reply" in
+        "" | y | Y | yes | YES)
+            sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-svg
+            ;;
+        *)
+            echo "请先安装依赖，再运行本脚本。" >&2
+            exit 1
+            ;;
+        esac
+    fi
+else
+    # Other distributions: CMake will give the exact missing Qt module.
+    if ! command -v pkg-config >/dev/null 2>&1 \
+        || ! pkg-config --exists Qt6Core Qt6Quick Qt6Svg 2>/dev/null; then
+        echo "需要 Qt 6 开发包（Core、Gui、Network、Qml、Quick、Quick Controls 2、DBus、Test）和 qt6-svg。" >&2
+        exit 1
+    fi
+    command -v cmake >/dev/null 2>&1 && command -v c++ >/dev/null 2>&1 \
+        || { echo "需要 cmake 和 C++ 编译器。" >&2; exit 1; }
+fi
+
+# --- build and install ----------------------------------------------------
+echo "==> 编译 Kook"
+"$root/bin/build"
+
+echo "==> 安装到 $prefix"
+cmake --install "$root/build" --prefix "$prefix" >/dev/null
+echo "    可执行文件: $prefix/bin/kook"
+
+# --- helper capability ----------------------------------------------------
+helper="$prefix/bin/kook-helper"
+helper_capable() {
+    command -v getcap >/dev/null 2>&1 && [[ -x "$helper" ]] \
+        && getcap "$helper" 2>/dev/null | grep -q 'cap_sys_ptrace'
+}
+
+if ((no_cap)); then
+    echo "==> 跳过 helper 权限设置（--no-cap）"
+elif [[ ! -x "$helper" ]]; then
+    echo "!! 没有找到 $helper，Kook 只能读取它启动的进程。" >&2
+elif helper_capable; then
+    echo "==> kook-helper 已有 CAP_SYS_PTRACE"
+else
+    echo "==> kook-helper 还没有 CAP_SYS_PTRACE"
+    echo "    设置后 Kook 才能附加已经在运行的游戏；不设置也能读取由 Kook 启动的进程。"
+    if [[ -t 0 ]]; then
+        read -r -p "现在用 sudo 设置？[Y/n] " reply || reply=n
+    else
+        reply=n
+    fi
+    case "$reply" in
+    "" | y | Y | yes | YES)
+        if command -v setcap >/dev/null 2>&1; then
+            if sudo setcap cap_sys_ptrace=ep "$helper"; then
+                echo "==> 已设置 CAP_SYS_PTRACE"
+            else
+                echo "!! 设置失败；Kook 仍可运行，但只有有限权限。" >&2
+            fi
+        else
+            echo "!! 缺少 setcap（libcap），跳过。安装后运行：" >&2
+            echo "   sudo setcap cap_sys_ptrace=ep $helper" >&2
+        fi
+        ;;
+    *)
+        echo "==> 跳过；Kook 将以有限权限运行。"
+        echo "   之后可运行: sudo setcap cap_sys_ptrace=ep $helper"
+        ;;
+    esac
+fi
+
+# --- run ------------------------------------------------------------------
+if ((no_run)); then
+    echo "==> 完成。启动命令: $prefix/bin/kook"
+    exit 0
+fi
+if [[ -z "${WAYLAND_DISPLAY:-}" && -z "${DISPLAY:-}" ]]; then
+    echo "==> 没有图形会话，未启动。请在桌面会话里运行: $prefix/bin/kook"
+    exit 0
+fi
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/kook"
+mkdir -p "$state_dir"
+log="$state_dir/run.log"
+echo "==> 启动 Kook"
+if command -v setsid >/dev/null 2>&1; then
+    setsid "$prefix/bin/kook" >"$log" 2>&1 &
+else
+    nohup "$prefix/bin/kook" >"$log" 2>&1 &
+fi
+echo "    已在后台启动，日志: $log"
+echo "    下次也可以直接从应用启动器打开 Kook。"
