@@ -275,11 +275,20 @@ private slots:
         QVERIFY2(access.open(target.processId(), &error), qPrintable(error));
         const QVector<MemoryRegion> maps = access.maps(&error);
         QVERIFY(maps.size() > 0);
-        QVector<MemoryRegion> one;
+        bool mapped = false;
         for (const MemoryRegion &region : maps)
             if (region.start <= base && region.end >= base + size)
-                one.append(region);
-        QCOMPARE(one.size(), 1);
+                mapped = true;
+        QVERIFY(mapped);
+        // Scan exactly the block the target mapped. The kernel may merge a
+        // neighbouring mapping into the same maps line, and the scan must not
+        // depend on how much else that line happens to cover.
+        MemoryRegion block;
+        block.start = base;
+        block.end = base + size;
+        block.readable = true;
+        block.writable = true;
+        const QVector<MemoryRegion> one{block};
 
         FirstScanOptions first;
         first.type = ValueType::Int32;
