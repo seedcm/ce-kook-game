@@ -1,80 +1,50 @@
 # Kook
 
-Kook is a game trainer for Linux, in the spirit of Cheat Engine: it scans and
-edits another process's memory from a small desktop window. It follows the
-Omarchy theme and language, keeps a table of addresses you can freeze, and has
-a hex view for looking at the bytes directly.
+Kook 是一个 Linux 游戏修改器，思路类似 Cheat Engine：它从一个小桌面窗口里扫描并修改另一个进程的内存。它会跟随 Omarchy 的主题和语言，能冻结地址、保存修改表，也带一个十六进制内存查看器。
 
-![Kook scanning a test process](docs/kook.png)
+![Kook 正在扫描测试进程](docs/kook.png)
 
-Kook is not a Cheat Engine port and does not run Windows code. A game running
-under Wine or Proton is still a Linux process, so it can be attached to the
-same way as a native one.
+Kook 不是 Cheat Engine 的移植，也不运行 Windows 代码。通过 Wine/Proton 运行的游戏本质上仍是 Linux 进程，所以附加方式和原生游戏一样。
 
-## What it does
+## 功能
 
-- **Process picker.** Every process of your user, with a filter. Kook can also
-  launch a program itself; anything it starts can be read without extra setup.
-- **Scanning.** First scan for an exact value, or for an unknown value and
-  narrow it down afterwards. The next scan can keep values that are exact,
-  changed, unchanged, increased, decreased, increased by, or decreased by.
-  Values are bytes, 2, 4 or 8 bytes, float, or double. Scan all readable
-  memory, writable memory, writable private memory (the default), or loaded
-  images; restrict to one module; scan at 1, 2, 4 or 8 byte alignment.
-- **Results.** Address, current value, value at the previous scan, and type.
-  Small result lists can refresh their values on demand; with direct access
-  they refresh themselves while you watch.
-- **Cheat table.** Keep addresses with a description and a value, toggle
-  freezing per entry, and save or load tables as small JSON files. Freezing
-  writes the value every 60 ms.
-- **Memory view.** A hex dump of any readable address, 256, 1024 or 4096 bytes
-  at a time, with a write box for patching bytes.
-- **Keyboard first.** The shortcuts are in the window with `?` or F1.
+- **进程选择。** 列出当前用户的所有进程，可筛选；也可以用「启动程序」让 Kook 自己启动游戏。
+- **扫描。** 首次扫描支持精确值或未知值；再次扫描可按精确、变化、未变化、增加、减少、增加 N、减少 N 过滤。支持 1/2/4/8 字节整数、Float、Double；范围包括所有可读内存、可写内存、可写私有内存（默认）和已加载映像；可按模块过滤，按 1/2/4/8 字节对齐。
+- **结果。** 显示地址、当前值、上次扫描值和类型。小结果集可以手动刷新；直接读取进程时还会自动刷新。
+- **修改表。** 保存地址、类型、数值和说明；逐项冻结；保存/加载 JSON 表格。冻结期间每 60 ms 写入一次。
+- **内存查看。** 以十六进制查看任意可读地址，每次 256、1024 或 4096 字节，并提供写入框。
+- **键盘操作。** 按 `?` 或 F1 查看全部快捷键。
 
-The window follows the Omarchy palette live, light or dark, and the language
-picked under Setup > Region > Language. Catalogs ship for English and
-Simplified Chinese.
+窗口实时跟随 Omarchy 调色板（亮/暗），以及「设置 > 区域 > 语言」里选择的语言。内置英文和简体中文。
 
-## Permission: why there is a helper
+![被冻结的表格条目](docs/kook-table.png)
 
-Linux does not let an ordinary process read another process's memory. The
-kernel's Yama ptrace scope `1` (the usual Omarchy setting) allows a process to
-read only its own descendants. Kook therefore has two ways in:
+## 权限：为什么需要 helper
 
-1. **A game Kook launches.** Use **Launch a program** in the window. The game
-   becomes Kook's child (or grandchild), so the kernel allows the read. This
-   needs no setup at all.
-2. **A game already running.** Kook starts `kook-helper`, a small separate
-   program with the single file capability `cap_sys_ptrace=ep`. The helper
-   still runs as your user, refuses any process owned by another user, and
-   talks to Kook over a one-shot, user-only Unix socket. The main window stays
-   unprivileged.
+Linux 默认不允许普通进程读取另一个进程的内存。Omarchy 常见的 Yama ptrace scope `1` 只允许读取自己的后代进程。因此 Kook 有两条路：
 
-Until the helper has its capability, the window shows **Limited access** and
-its access dialog shows the exact command. Run it once:
+1. **由 Kook 启动的游戏。** 在窗口里点「启动程序」。游戏会成为 Kook 的子进程（或孙进程），内核允许读取。这条路径完全不需要额外设置。
+2. **已经在运行的游戏。** Kook 会启动 `kook-helper`，一个只持有 `cap_sys_ptrace=ep` 文件能力的小程序。helper 仍以你的用户身份运行，只接受当前用户的进程，并和 Kook 通过一次性的、仅当前用户可访问的 Unix socket 通信；主窗口始终保持普通权限。
+
+在 helper 获得能力之前，窗口会显示 **有限权限**，访问对话框会给出确切命令。执行一次：
 
 ```bash
 sudo setcap cap_sys_ptrace=ep ~/.local/bin/kook-helper
 ```
 
-or, from this repository:
+或者从本仓库运行：
 
 ```bash
 scripts/enable-memory-access.sh ~/.local/bin/kook-helper
 ```
 
-The app can also open a terminal with the command for you (**Set up access** >
-**Run in a terminal**), then **Check again**. Capacities live on the file, so
-run the command again after rebuilding or reinstalling the helper. You do not
-need to change `ptrace_scope`, and no part of Kook runs as root.
+应用内也可以：点 **设置权限** → **在终端中运行**，在终端输入密码，回来后点 **重新检查**。能力写在文件上，所以重新构建或安装 helper 后要再执行一次。不需要修改 `ptrace_scope`，Kook 的任何部分都不以 root 运行。
 
-Games protected by kernel-level anti-cheat, or that make themselves
-unreadable, are out of reach. Do not use Kook online or where the game's rules
-forbid it.
+带内核级反作弊、或主动让自己不可读的游戏无法使用。请勿在线上或游戏规则禁止的场景使用。
 
-## Install
+## 安装
 
-Kook is built against Qt 6. On Arch or Omarchy:
+Kook 基于 Qt 6，在 Arch/Omarchy 上：
 
 ```bash
 pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-svg
@@ -84,103 +54,68 @@ bin/test
 cmake --install build --prefix ~/.local
 ```
 
-That installs `kook`, `kook-helper`, the launcher entry and the icon, so
-Kook appears in the app launcher (Super + Space). Then give the installed
-helper its capability once:
+这会安装 `kook`、`kook-helper`、桌面启动项和图标，Kook 会出现在应用启动器里（Super + Space）。然后给安装后的 helper 设置一次能力：
 
 ```bash
 sudo setcap cap_sys_ptrace=ep ~/.local/bin/kook-helper
 ```
 
-If you only run it from `build/`, set the capability on
-`build/kook-helper` instead; the access dialog always shows the path Kook
-will actually use.
+如果只从 `build/` 运行，能力要设在 `build/kook-helper` 上；访问对话框里显示的永远是 Kook 实际会用的路径。
 
-## Using it
+## 使用
 
-1. Pick a process on the left, or **Launch a program**. The access chip at the
-   top right says whether Kook can read any of your processes or only the ones
-   it started.
-2. Choose a value type and a scope, type a value, and press **First scan**. If
-   you do not know the value, press **Unknown value**; then change it in the
-   game and use **Changed value** or **Increased value** on the next scan.
-3. Select a match and **Add to table**. Give it a description, a value and
-   freeze it. The game is written every 60 ms while the entry is frozen.
-4. **Memory** reads any address you have; select a result and use **View in
-   memory** to jump there. Bytes written in the write box go live.
-5. **Save** the table to keep the addresses and descriptions. Tables live in
-   `~/.local/share/kook/tables`. Loading one never turns freezing on by
-   itself, because an address from an earlier launch may now belong to
-   something else.
+1. 在左侧选择进程，或点 **启动程序**。右上角的权限标签会说明 Kook 能读取任意进程，还是只能读取它启动的进程。
+2. 选择数值类型和范围，输入数值，点 **首次扫描**。如果不知道数值，点 **未知数值**；在游戏里改变它，然后用 **变化的数值** 或 **增加的数值** 继续缩小。
+3. 选中结果，点 **加入表格**；填写说明和数值，按需冻结。冻结期间游戏每 60 ms 被写入一次。
+4. **内存** 页可以读取任意地址；选中结果后点 **在内存中查看** 会直接跳过去。写入框里的字节会立即生效。
+5. 用 **保存** 保留表格。表格存放在 `~/.local/share/kook/tables`。加载表格不会自动开启冻结，因为上一次启动时的地址可能已经属于别的数据。
 
-### Shortcuts
+### 快捷键
 
-| Key | Action |
+| 按键 | 作用 |
 | --- | --- |
-| `?` / F1 | Show or hide the shortcuts |
-| `Q` / Ctrl+Q | Quit (asks first if a table has unsaved changes) |
-| `1` `2` `3` | Scan, table, memory |
-| F5 | Refresh the process list |
-| Ctrl+F | Filter the process list |
-| `L` | Launch a program |
-| `Space` | First scan |
-| `A` | Add the selected scan result to the table |
-| `M` | Show the selected result in memory |
-| `F` | Freeze or unfreeze the selected table entry |
-| `E` | Edit the selected table entry |
-| `Delete` | Remove the selected table entry |
-| `Esc` | Leave the field or dialog |
+| `?` / F1 | 显示或隐藏快捷键 |
+| `Q` / Ctrl+Q | 退出（表格有未保存修改时会先询问） |
+| `1` `2` `3` | 扫描、表格、内存 |
+| F5 | 刷新进程列表 |
+| Ctrl+F | 筛选进程列表 |
+| `L` | 启动程序 |
+| `Space` | 首次扫描 |
+| `A` | 把选中的扫描结果加入表格 |
+| `M` | 在内存中查看选中的结果 |
+| `F` | 冻结或取消冻结选中的表格条目 |
+| `E` | 编辑选中的表格条目 |
+| `Delete` | 移除选中的表格条目 |
+| `Esc` | 离开输入框或对话框 |
 
-Single-key shortcuts wait while a text field has the keyboard, so typing
-`q` into the filter does not quit.
+输入框获得键盘焦点时，单键快捷键会暂停，所以在筛选框里输入 `q` 不会退出。
 
-## How it is built
+## 实现
 
-The window is Qt Quick in `src/Main.qml`; `Backend` owns the models and
-hands every slow operation to `ScanWorker` on its own thread. The scanner is
-plain C++ over a `MemoryAccess` interface with two implementations:
+窗口是 `src/Main.qml` 里的 Qt Quick；`Backend` 持有模型，并把所有耗时操作交给独立线程上的 `ScanWorker`。扫描器是纯 C++，通过 `MemoryAccess` 接口有两套实现：
 
-- `LocalMemoryAccess` uses `process_vm_readv`/`process_vm_writev`, falling
-  back to `/proc/<pid>/mem`. It works when Kook is an ancestor or has the
-  capability itself.
-- `HelperClient` starts `kook-helper`, which holds `CAP_SYS_PTRACE` and
-  serves framed reads and writes over a Unix socket. The protocol uses
-  length-prefixed binary frames, so a 4 MB scan chunk is one memcpy rather
-  than a base64 string.
+- `LocalMemoryAccess` 使用 `process_vm_readv`/`process_vm_writev`，失败时退回 `/proc/<pid>/mem`。Kook 是目标进程的祖先，或自身拥有权限时可用。
+- `HelperClient` 启动 `kook-helper`，后者持有 `CAP_SYS_PTRACE`，通过 Unix socket 提供带长度前缀的二进制帧读写。4 MB 的扫描块是一次 memcpy，而不是 JSON 里的 base64。
 
-Scans read 4 MB chunks, compare exact bit patterns for exact scans, and on the
-next scan read the candidates a page at a time. Unknown scans can produce
-millions of addresses, so the result list is capped at 2,000,000; narrow the
-scope or use the module filter when that happens. Freezes are written as a
-batch every 60 ms by the worker.
+扫描按 4 MB 分块；精确扫描比较原始位模式；再次扫描按页读取候选地址。未知值扫描可能产生数百万个地址，结果上限是 2,000,000，超过时请缩小范围或使用模块过滤。冻结由 worker 线程每 60 ms 批量写入。
 
-The table format is JSON with the address, type, value, description and the
-process name it was made for, written through `QSaveFile`. Tables are saved
-under `~/.local/share/kook/tables/`.
+表格是 JSON，包含地址、类型、数值、说明和创建时的进程名，使用 `QSaveFile` 原子写入，保存在 `~/.local/share/kook/tables/`。
 
-## Tests
+## 测试
 
-`bin/test` builds everything and runs the suite offscreen. It covers value
-parsing, memory map parsing, the scanner against a real child process, writes
-that the child confirms it saw, next scans, the permission helper's handshake,
-launching a process and attaching to it, the table file round trip, the theme
-and translator, both catalogs, and the real window driven through a complete
-scan and freeze. The window test also writes full-window screenshots to the system temp directory; the two in `docs/` came from it.
+`bin/test` 会构建全部目标并在离屏模式运行测试，覆盖数值解析、内存映射解析、对真实子进程的扫描、目标进程确认收到写入、再次扫描、helper 握手、启动并附加进程、表格文件往返、主题/翻译、两份语言目录，以及真实窗口的完整扫描/冻结流程。窗口测试还会把整窗截图写到系统临时目录；`docs/` 里的两张就来自它。
 
-The GitHub workflow builds the same way in an Arch container.
+GitHub workflow 在 Arch 容器里用同样的方式构建和测试。
 
-## Known limits
+## 已知限制
 
-- Addresses are absolute. A game that moves its data on restart (almost all of
-  them) needs pointers; there is no pointer scan yet.
-- No string or UTF-16 scans, pointer scan, speed hack, or scripting engine.
-- The result list cap is 2,000,000 addresses.
-- Anti-cheat, `/proc` hardening, or a process that is not dumpable will refuse
-  the read. Kook reports it instead of working around it.
-- The helper's capability is per file and is lost when the file is replaced;
-  reapply it after an update.
-- The app is tested on Qt 6.12 on Arch/Omarchy, x86-64.
+- 地址是绝对地址；游戏重启后地址可能改变（几乎所有游戏都会），目前还没有指针扫描。
+- 暂不支持字符串/UTF-16 扫描、指针扫描、变速和脚本引擎。
+- 结果列表上限 2,000,000 个地址。
+- 反作弊、`/proc` 加固或不可 dump 的进程会拒绝读取；Kook 会如实报告，不会绕过。
+- helper 的 capability 写在文件上，文件被替换后需要重新设置。
+- 在 Arch/Omarchy 的 Qt 6.12、x86-64 上测试。
 
-## License
+## 许可证
 
-MIT. The theme and translator follow Omarchy's app templates, also MIT.
+MIT。主题和翻译器遵循 Omarchy 应用模板，同样是 MIT。
