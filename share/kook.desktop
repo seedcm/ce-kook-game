@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Kook
+Name[zh_CN]=Kook
+Comment=Scan and edit a game's memory
+Comment[zh_CN]=扫描和修改游戏内存
+Exec=kook
+Icon=kook
+Terminal=false
+Categories=Utility;
+Keywords=cheat;trainer;memory;scan;
+StartupWMClass=kook

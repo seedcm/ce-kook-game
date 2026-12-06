@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="kook.svg">../share/kook.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/zh-CN.json">i18n/zh-CN.json</file>
+    </qresource>
+</RCC>
